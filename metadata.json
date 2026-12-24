@@ -1,0 +1,6 @@
+{
+  "name": "Hospital & Pharmacy Management System — Team Project Planner",
+  "description": "KitPlan is a password-protected collaborative workspace and engineering project planner featuring interactive Checklist, Kanban, and Roadmap views, nested folder and universal file management, a built-in Markdown note editor, and full .ZIP archive export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

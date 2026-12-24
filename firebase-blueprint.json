@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "WorkspaceBackup": {
+      "title": "WorkspaceBackup",
+      "description": "Cloud persistence snapshot of a password-protected KitPlan workspace including project planner tasks, nested folders, notes, cloud-backed/Drive-linked file metadata, and team members.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique workspace identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Workspace display title",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "description": "Workspace overview description",
+          "maxLength": 2000
+        },
+        "color": {
+          "type": "string",
+          "description": "Workspace theme accent color key",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "passwordHash": {
+          "type": "string",
+          "description": "Server-side scrypt salt:derivedKey password hash",
+          "maxLength": 300
+        },
+        "isDefault": {
+          "type": "boolean",
+          "description": "Whether this is the default Hospital & Pharmacy Management System workspace"
+        },
+        "tasks": {
+          "type": "array",
+          "description": "Bounded list of project planner tasks (max 100)"
+        },
+        "members": {
+          "type": "array",
+          "description": "Bounded list of workspace team members (max 50)"
+        },
+        "folders": {
+          "type": "array",
+          "description": "Bounded list of nested workspace folders (max 200)"
+        },
+        "notes": {
+          "type": "array",
+          "description": "Bounded list of Markdown workspace notes (max 200)"
+        },
+        "files": {
+          "type": "array",
+          "description": "Bounded list of workspace file records including chunked Cloud metadata (up to 10 MB) and Google Drive shared link metadata (max 100)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO creation timestamp",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO update timestamp",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "color",
+        "passwordHash",
+        "isDefault",
+        "tasks",
+        "members",
+        "folders",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FileChunk": {
+      "title": "FileChunk",
+      "description": "Base64-encoded binary chunk (up to 512 KB raw / 750,000 Base64 chars) belonging to a chunked Cloud file up to 10 MB in a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Deterministic chunk identifier (<fileId>_c<chunkIndex>)",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Parent workspace identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileId": {
+          "type": "string",
+          "description": "Parent file identifier",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkIndex": {
+          "type": "integer",
+          "description": "Zero-based chunk index (0..21)"
+        },
+        "totalChunks": {
+          "type": "integer",
+          "description": "Total chunk count for the file (1..22)"
+        },
+        "dataBase64": {
+          "type": "string",
+          "description": "Base64-encoded chunk bytes (max 750000 chars)",
+          "minLength": 0,
+          "maxLength": 750000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO creation timestamp",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO update timestamp",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "fileId",
+        "chunkIndex",
+        "totalChunks",
+        "dataBase64",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceRegistry": {
+      "title": "WorkspaceRegistry",
+      "description": "Single-document index listing all active KitPlan workspace IDs for single-document getDoc lookup without list queries.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Fixed registry document ID ('registry')",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceIds": {
+          "type": "array",
+          "description": "Bounded list of active workspace IDs (max 50)"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO update timestamp",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "workspaceIds", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/kitplan_workspaces/{workspaceId}": {
+      "schema": "WorkspaceBackup",
+      "description": "Stores persistent cloud snapshots of KitPlan workspaces, tasks, sub-tasks, folders, Markdown notes, and file metadata across container restarts."
+    },
+    "/kitplan_workspaces/{workspaceId}/file_chunks/{chunkId}": {
+      "schema": "FileChunk",
+      "description": "Stores individual Base64-encoded binary chunks for Cloud files up to 10 MB so files reassemble across devices and container restarts."
+    },
+    "/kitplan_meta/{metaId}": {
+      "schema": "WorkspaceRegistry",
+      "description": "Stores the single-document workspace index ('registry') so workspaces can be loaded via single-document getDoc calls."
+    }
+  }
+}

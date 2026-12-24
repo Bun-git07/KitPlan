@@ -1,0 +1,170 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidWorkspaceBackup(data) {
+      return data.keys().hasAll([
+        'id',
+        'name',
+        'description',
+        'color',
+        'passwordHash',
+        'isDefault',
+        'tasks',
+        'members',
+        'folders',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'name',
+        'description',
+        'color',
+        'passwordHash',
+        'isDefault',
+        'tasks',
+        'members',
+        'folders',
+        'notes',
+        'files',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.id is string && data.id.size() >= 1 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+      data.description is string && data.description.size() <= 2000 &&
+      data.color is string && data.color.size() >= 1 && data.color.size() <= 32 &&
+      data.passwordHash is string && data.passwordHash.size() <= 300 &&
+      data.isDefault is bool &&
+      data.tasks is list && data.tasks.size() <= 100 && (data.tasks.size() == 0 || (data.tasks.size() > 0 && data.tasks[0] is map)) &&
+      data.members is list && data.members.size() <= 50 && (data.members.size() == 0 || (data.members.size() > 0 && data.members[0] is map)) &&
+      data.folders is list && data.folders.size() <= 200 && (data.folders.size() == 0 || (data.folders.size() > 0 && data.folders[0] is map)) &&
+      data.notes is list && data.notes.size() <= 200 && (data.notes.size() == 0 || (data.notes.size() > 0 && data.notes[0] is map)) &&
+      (!('files' in data) || (data.files is list && data.files.size() <= 100 && (data.files.size() == 0 || (data.files.size() > 0 && data.files[0] is map)))) &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+      data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidFileChunk(data, workspaceId, chunkId) {
+      return data.keys().hasAll([
+        'id',
+        'workspaceId',
+        'fileId',
+        'chunkIndex',
+        'totalChunks',
+        'dataBase64',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'workspaceId',
+        'fileId',
+        'chunkIndex',
+        'totalChunks',
+        'dataBase64',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.id) && data.id == chunkId &&
+      isValidId(data.workspaceId) && data.workspaceId == workspaceId &&
+      isValidId(data.fileId) &&
+      data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < 22 &&
+      data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 22 &&
+      data.chunkIndex < data.totalChunks &&
+      data.dataBase64 is string && data.dataBase64.size() <= 750000 &&
+      data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+      data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidWorkspaceRegistry(data) {
+      return data.keys().hasAll(['id', 'workspaceIds', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'workspaceIds', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.workspaceIds is list && data.workspaceIds.size() <= 50 &&
+        (data.workspaceIds.size() == 0 || (data.workspaceIds.size() > 0 && data.workspaceIds[0] is string && data.workspaceIds[0].size() <= 128)) &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    match /kitplan_workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId);
+      allow list: if false;
+      allow create: if isValidId(workspaceId) &&
+        isValidWorkspaceBackup(incoming()) &&
+        incoming().id == workspaceId;
+      allow update: if isValidId(workspaceId) &&
+        isValidWorkspaceBackup(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().isDefault == existing().isDefault &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'description',
+          'color',
+          'passwordHash',
+          'tasks',
+          'members',
+          'folders',
+          'notes',
+          'files',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(workspaceId);
+
+      match /file_chunks/{chunkId} {
+        allow get: if isValidId(workspaceId) && isValidId(chunkId);
+        allow list: if false;
+        allow create: if isValidId(workspaceId) &&
+          isValidId(chunkId) &&
+          isValidFileChunk(incoming(), workspaceId, chunkId) &&
+          exists(/databases/$(database)/documents/kitplan_workspaces/$(workspaceId));
+        allow update: if isValidId(workspaceId) &&
+          isValidId(chunkId) &&
+          isValidFileChunk(incoming(), workspaceId, chunkId) &&
+          incoming().id == existing().id &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().fileId == existing().fileId &&
+          incoming().chunkIndex == existing().chunkIndex &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'totalChunks',
+            'dataBase64',
+            'updatedAt'
+          ]) &&
+          exists(/databases/$(database)/documents/kitplan_workspaces/$(workspaceId));
+        allow delete: if isValidId(workspaceId) && isValidId(chunkId);
+      }
+    }
+
+    match /kitplan_meta/{metaId} {
+      allow get: if isValidId(metaId);
+      allow list: if false;
+      allow create: if isValidId(metaId) &&
+        isValidWorkspaceRegistry(incoming()) &&
+        incoming().id == metaId;
+      allow update: if isValidId(metaId) &&
+        isValidWorkspaceRegistry(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['workspaceIds', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}
